@@ -47,9 +47,11 @@ export async function createSessionToken(secrets: SessionSecrets, now = Date.now
 
 export async function verifySessionToken(token: string | undefined, secrets: SessionSecrets, now = Date.now()): Promise<boolean> {
   if (!token) return false;
-  const [expiresRaw, sig] = token.split('.');
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [expiresRaw, sig] = parts;
   if (!expiresRaw || !sig || !/^\d+$/.test(expiresRaw)) return false;
-  if (Number(expiresRaw) * 1000 < now) return false;
+  if (Number(expiresRaw) * 1000 <= now) return false;
   const key = await hmacKey(secrets.password, secrets.apiKey);
   const expected = toHex(await crypto.subtle.sign('HMAC', key, encoder.encode(expiresRaw)));
   return safeEqual(sig, expected);
