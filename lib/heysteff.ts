@@ -35,18 +35,21 @@ export function customerId(): string | null {
   return process.env.HEYSTEFF_CUSTOMER_ID?.trim() || null;
 }
 
-let channelCache: { customer: string; ids: Set<string>; at: number } | undefined;
-const CHANNEL_CACHE_MS = 60_000;
+// Compartir únicamente lecturas simultáneas. La petición siguiente vuelve a
+// comprobar la pertenencia del canal, incluso si la anterior acaba de terminar.
+const pendingChannels = new Map<string, Promise<Set<string>>>();
 
-/** Los canales del cliente, con un minuto de caché. */
 async function customerChannelIds(customer: string): Promise<Set<string>> {
-  if (channelCache && channelCache.customer === customer && Date.now() - channelCache.at < CHANNEL_CACHE_MS) {
-    return channelCache.ids;
+  const pending = pendingChannels.get(customer);
+  if (pending) return pending;
+  const request = heysteff().customers.listChannels(customer)
+    .then((channels) => new Set(channels.map((channel) => channel.id)));
+  pendingChannels.set(customer, request);
+  try {
+    return await request;
+  } finally {
+    pendingChannels.delete(customer);
   }
-  const channels = await heysteff().customers.listChannels(customer);
-  const ids = new Set(channels.map((c) => c.id));
-  channelCache = { customer, ids, at: Date.now() };
-  return ids;
 }
 
 /** Si la bandeja es de un cliente, si este canal es suyo. Sin cliente, todo entra. */
